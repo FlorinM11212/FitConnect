@@ -14,11 +14,14 @@ function organiserName(userId) {
   return user ? user.name : null;
 }
 
-function serialiseEvent(event) {
+function serialiseEvent(event, viewerId) {
+  const viewerRsvp = state.rsvps.find((r) => r.event_id === event.id && r.user_id === viewerId);
   return {
     ...event,
     organiser_name: organiserName(event.created_by),
     attendee_count: attendeeCount(event.id),
+    is_owner: viewerId !== undefined && event.created_by === viewerId,
+    is_attending: Boolean(viewerRsvp && viewerRsvp.status === 'going'),
   };
 }
 
@@ -44,14 +47,14 @@ router.get('/', requireAuth, (req, res) => {
   const events = state.events
     .filter(isUpcoming)
     .sort((a, b) => new Date(a.start_time) - new Date(b.start_time))
-    .map(serialiseEvent);
+    .map((e) => serialiseEvent(e, req.userId));
   res.json({ events });
 });
 
 router.get('/:id', requireAuth, (req, res) => {
   const event = state.events.find((e) => e.id === Number(req.params.id));
   if (!event) return res.status(404).json({ error: 'Event not found' });
-  res.json({ event: serialiseEvent(event) });
+  res.json({ event: serialiseEvent(event, req.userId) });
 });
 
 router.post('/', requireAuth, (req, res) => {
@@ -75,7 +78,7 @@ router.post('/', requireAuth, (req, res) => {
   state.events.push(event);
   save();
 
-  res.status(201).json({ event: serialiseEvent(event) });
+  res.status(201).json({ event: serialiseEvent(event, req.userId) });
 });
 
 router.put('/:id', requireAuth, (req, res) => {
@@ -103,7 +106,7 @@ router.put('/:id', requireAuth, (req, res) => {
   const attendees = state.rsvps.filter((r) => r.event_id === event.id && r.status === 'going');
   attendees.forEach((r) => notify(r.user_id, `"${event.title}" was updated by the organiser.`));
 
-  res.json({ event: serialiseEvent(event) });
+  res.json({ event: serialiseEvent(event, req.userId) });
 });
 
 router.delete('/:id', requireAuth, (req, res) => {
@@ -154,7 +157,7 @@ router.post('/:id/rsvp', requireAuth, (req, res) => {
     notify(event.created_by, `Someone RSVP'd "going" to "${event.title}".`);
   }
 
-  res.status(200).json({ event: serialiseEvent(event) });
+  res.status(200).json({ event: serialiseEvent(event, req.userId) });
 });
 
 router.delete('/:id/rsvp', requireAuth, (req, res) => {
@@ -167,7 +170,7 @@ router.delete('/:id/rsvp', requireAuth, (req, res) => {
   existing.status = 'cancelled';
   save();
 
-  res.status(200).json({ event: serialiseEvent(event) });
+  res.status(200).json({ event: serialiseEvent(event, req.userId) });
 });
 
 module.exports = router;
