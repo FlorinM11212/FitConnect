@@ -6,3 +6,5 @@ build/
 backend/data/*.json
 backend/src/__tests__/tmp.*.json
 .DS_Store
+report/_check/
+report/*.docx
